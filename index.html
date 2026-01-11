@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>FPS thing 5</title>
+  <style>
+    body { margin:0; overflow:hidden; font-family:sans-serif; background:#222; color:white; }
+    canvas { display:block; background:#222; }
+    .screen { position:absolute; top:0; left:0; width:100%; height:100%; display:none; flex-direction:column; align-items:center; justify-content:center; color:white; }
+    #menu { display:flex; }
+    button { margin:10px; padding:12px 24px; font-size:24px; cursor:pointer; }
+    #levelUp,#gameover { position:absolute; width:100%; text-align:center; font-size:48px; display:none; pointer-events:none; }
+    #levelUp { top:30%; }
+    #gameover { top:40%; }
+    #resetBtn,#menuBtn { position:absolute; left:50%; transform:translateX(-50%); padding:12px 24px; font-size:24px; display:none; cursor:pointer; }
+    #resetBtn { top:55%; }
+    #menuBtn { top:65%; }
+    #volumeSlider { width:200px; margin-top:10px; }
+  </style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="menu" class="screen">
+  <h1>FPS thing 5</h1>
+  <button onclick="startGame()">PLAY</button>
+  <button onclick="openShop()">SHOP</button>
+  <button onclick="openMap()">MAP</button>
+  <button onclick="openSettings()">SETTINGS</button>
+</div>
+
+<div id="shop" class="screen">
+  <h2>SHOP</h2>
+  <p>Coins: <span id="shopCoins">0</span></p>
+  <p>Bullet Speed <span id="bulletLvl">1</span></p>
+  <button onclick="buyBullet()">BUY 10</button>
+  <p>Movement Speed <span id="moveLvl">1</span></p>
+  <button onclick="buyMove()">BUY 10</button>
+  <button onclick="backShop()">BACK</button>
+</div>
+
+<div id="settings" class="screen">
+  <h2>SETTINGS</h2>
+  <button onclick="changeTheme('dark')">Dark</button>
+  <button onclick="changeTheme('light')">Light</button>
+  <h3>Music Volume</h3>
+  <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.5">
+  <button onclick="closeSettings()">BACK</button>
+</div>
+
+<div id="map" class="screen">
+  <h2>MAPS</h2>
+  <p>(Coming soon)</p>
+  <button onclick="backMap()">BACK</button>
+</div>
+
+<div id="levelUp">LEVEL UP! 😳</div>
+<div id="gameover">GAME OVER 😭</div>
+<button id="resetBtn">RESTART</button>
+<button id="menuBtn">MENU</button>
+
+<audio id="menuMusic" src="menu.mp3" loop></audio>
+<audio id="gameMusic" src="game.mp3" loop></audio>
+<audio id="bossMusic" src="boss.mp3" loop></audio>
+
+<script>
+const menuMusic = document.getElementById("menuMusic");
+const gameMusic = document.getElementById("gameMusic");
+const bossMusic = document.getElementById("bossMusic");
+
+const volumeSlider = document.getElementById("volumeSlider");
+menuMusic.volume = 0.5;
+gameMusic.volume = 0.5;
+bossMusic.volume = 0.5;
+volumeSlider.addEventListener("input", () => {
+  let vol = parseFloat(volumeSlider.value);
+  menuMusic.volume = vol;
+  gameMusic.volume = vol;
+  bossMusic.volume = vol;
+});
+
+let coins=0, bulletLevel=1, moveLevel=1, highScore=0;
+const menuDiv = document.getElementById("menu");
+const shopDiv = document.getElementById("shop");
+const settingsDiv = document.getElementById("settings");
+const mapDiv = document.getElementById("map");
+const menuBtn = document.getElementById("menuBtn");
+const gameoverDiv = document.getElementById("gameover");
+const resetBtn = document.getElementById("resetBtn");
+const levelUpDiv = document.getElementById("levelUp");
+const shopCoins = document.getElementById("shopCoins");
+const bulletLvlSpan = document.getElementById("bulletLvl");
+const moveLvlSpan = document.getElementById("moveLvl");
+
+function hideAllScreens(){ menuDiv.style.display="none"; shopDiv.style.display="none"; settingsDiv.style.display="none"; mapDiv.style.display="none"; }
+function startGame(){ hideAllScreens(); init(); gameRunning=true; menuMusic.pause(); gameMusic.play(); }
+function openShop(){ hideAllScreens(); shopDiv.style.display="flex"; shopCoins.textContent=coins; }
+function backShop(){ shopDiv.style.display="none"; if(!gameRunning) menuDiv.style.display="flex"; }
+function openSettings(){ hideAllScreens(); settingsDiv.style.display="flex"; }
+function closeSettings(){ settingsDiv.style.display="none"; menuDiv.style.display="flex"; }
+function openMap(){ hideAllScreens(); mapDiv.style.display="flex"; }
+function backMap(){ mapDiv.style.display="none"; menuDiv.style.display="flex"; }
+
+function changeTheme(t){
+  if(t==="dark"){
+    document.body.style.background="#222"; document.body.style.color="white";
+    [menuDiv,shopDiv,settingsDiv,mapDiv].forEach(d=>{ d.style.background="#111a"; d.style.color="white"; });
+  }
+  if(t==="light"){
+    document.body.style.background="#ccc"; document.body.style.color="black";
+    [menuDiv,shopDiv,settingsDiv,mapDiv].forEach(d=>{ d.style.background="#eee"; d.style.color="black"; });
+  }
+}
+
+function buyBullet(){ if(coins>=10){ coins-=10; bulletLevel++; player.bulletSpeed+=1; bulletLvlSpan.textContent=bulletLevel; shopCoins.textContent=coins; } }
+function buyMove(){ if(coins>=10){ coins-=10; moveLevel++; player.speed+=0.5; moveLvlSpan.textContent=moveLevel; shopCoins.textContent=coins; } }
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=window.innerWidth; canvas.height=window.innerHeight;
+
+let player, bullets, enemies, powerUps, keys, mouse, dead, level;
+let gameRunning=false;
+keys={}; mouse={x:0,y:0};
+document.addEventListener("mousemove", e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+document.addEventListener("keydown", e=>keys[e.key]=true);
+document.addEventListener("keyup", e=>keys[e.key]=false);
+
+resetBtn.addEventListener("click", ()=>{ hideAllScreens(); init(); gameRunning=true; gameMusic.play(); bossMusic.pause(); });
+menuBtn.addEventListener("click", ()=>{ hideAllScreens(); menuDiv.style.display="flex"; gameRunning=false; gameoverDiv.style.display="none"; resetBtn.style.display="none"; menuBtn.style.display="none"; menuMusic.play(); gameMusic.pause(); bossMusic.pause(); });
+
+document.addEventListener("click", ()=>{
+  if(!gameRunning || dead) return;
+  let angle=Math.atan2(mouse.y-player.y, mouse.x-player.x);
+  let barrelLength=30;
+  bullets.push({ 
+    x:player.x+Math.cos(angle)*barrelLength, 
+    y:player.y+Math.sin(angle)*barrelLength, 
+    dx:Math.cos(angle)*player.bulletSpeed*player.fireRate, 
+    dy:Math.sin(angle)*player.bulletSpeed*player.fireRate, 
+    enemy:false 
+  });
+});
+
+function init(){
+  player={x:canvas.width/2,y:canvas.height/2,vx:0,vy:0,speed:5,fireRate:1,absorb:false,immunity:true,bulletSpeed:3.9};
+  bullets=[]; enemies=[]; powerUps=[]; dead=false; level=1;
+  spawnWave(); spawnPowerUps();
+  gameoverDiv.style.display="none"; resetBtn.style.display="none"; levelUpDiv.style.display="none"; menuBtn.style.display="none";
+  setTimeout(()=>player.immunity=false,5000);
+}
+
+function spawnWave(){ 
+  enemies=[];
+  if(level%5===0){ 
+    enemies.push({ type:"boss", x:canvas.width/2, y:150, dx:2, dy:2, radius:40, headRadius:15, hp:100, maxHp:100, fire:0 }); 
+  } else { 
+    for(let i=0;i<level+4;i++){ 
+      let t=["normal","bouncer","shooter"][Math.floor(Math.random()*3)];
+      enemies.push({ type:t, x:Math.random()*canvas.width, y:Math.random()*canvas.height, dx:(Math.random()-0.5)*(t==="bouncer"?6:3), dy:(Math.random()-0.5)*(t==="bouncer"?6:3), fire:0, radius:15 }); 
+    } 
+  } 
+}
+
+function spawnPowerUps(){ 
+  powerUps=[];
+  powerUps.push({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, type:"speed" });
+  powerUps.push({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, type:"splatter" });
+  if(Math.random()<0.2) powerUps.push({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, type:"absorb" });
+}
+
+function showGameOver(){ dead=true; gameoverDiv.style.display="block"; resetBtn.style.display="block"; menuBtn.style.display="block"; }
+
+function update(){
+  if(!gameRunning || dead) return;
+  let a=0.5;
+  if(keys.w) player.vy-=a; if(keys.s) player.vy+=a; if(keys.a) player.vx-=a; if(keys.d) player.vx+=a;
+  player.vx*=0.9; player.vy*=0.9; player.x+=player.vx; player.y+=player.vy;
+  player.x=Math.max(15,Math.min(canvas.width-15,player.x)); player.y=Math.max(15,Math.min(canvas.height-15,player.y));
+  bullets.forEach(b=>{ b.x+=b.dx; b.y+=b.dy; });
+
+  let boss=enemies.find(e=>e.type==="boss");
+  if(boss){ if(gameMusic.currentTime>0) gameMusic.pause(); if(bossMusic.paused) bossMusic.play(); } 
+  else { if(!gameMusic.paused && !dead) gameMusic.play(); if(!bossMusic.paused) bossMusic.pause(); }
+
+  enemies.forEach((en,ei)=>{
+    en.x+=en.dx; en.y+=en.dy;
+    if(en.x<en.radius||en.x>canvas.width-en.radius) en.dx*=-1;
+    if(en.y<en.radius||en.y>canvas.height-en.radius) en.dy*=-1;
+    if(en.type==="shooter"){ en.fire++; if(en.fire>80){ bullets.push({x:en.x,y:en.y,dx:(Math.random()-0.5)*4,dy:(Math.random()-0.5)*4,enemy:true}); en.fire=0; } }
+    if(en.type==="boss"){ en.fire++; if(en.fire>90){ bullets.push({x:en.x,y:en.y,dx:(player.x-en.x)/60,dy:(player.y-en.y)/60,enemy:true, fromBoss:true}); en.fire=0;
+      if(Math.random()<0.3){ for(let i=0;i<2;i++){ enemies.push({type:"shooter",x:en.x+Math.random()*60-30,y:en.y+Math.random()*60-30,dx:(Math.random()-0.5)*3,dy:(Math.random()-0.5)*3,fire:0,radius:15}); } } } }
+    if(Math.hypot(player.x-en.x,player.y-en.y)<en.radius+15){ if(player.absorb){ enemies.splice(ei,1); coins+=5; } else if(!player.immunity && en.type!=="boss"){ showGameOver(); } }
+  });
+
+  bullets.forEach((b,bi)=>{
+    if(b.enemy){ if(Math.hypot(b.x-player.x,b.y-player.y)<10 && !player.immunity){ showGameOver(); } return; }
+    enemies.forEach((en,ei)=>{
+      if(en.type==="boss"){ let headHit=Math.hypot(b.x-en.x,b.y-(en.y-en.radius))<en.headRadius; let bodyHit=Math.hypot(b.x-en.x,b.y-en.y)<en.radius;
+        if(headHit){ en.hp-=2; bullets.splice(bi,1); coins+=5; } else if(bodyHit){ en.hp-=1; bullets.splice(bi,1); coins+=2; }
+        if(en.hp<=0){ 
+          enemies.splice(ei,1); 
+          coins += 1000 + level*5; 
+          level++; 
+          if(en.hp<=0){ 
+  enemies.splice(ei,1); 
+  coins += 100 + level*5; 
+  level++; 
+  if(level>highScore) highScore=level;
+  levelUpDiv.style.display="block"; 
+  setTimeout(()=>levelUpDiv.style.display="none",1500); 
+  spawnWave(); 
+  spawnPowerUps();
+  
+  // stop boss music & start game music
+  if(!bossMusic.paused) bossMusic.pause();
+  bossMusic.currentTime = 0;
+  if(gameMusic.paused) gameMusic.play();
+}
+
+        } 
+      } else { 
+        if(Math.hypot(b.x-en.x,b.y-en.y)<20){ enemies.splice(ei,1); bullets.splice(bi,1); coins+=5; } 
+      }
+    });
+  });
+
+  powerUps.forEach((p,pi)=>{ if(Math.hypot(player.x-p.x,player.y-p.y)<20){ 
+    if(p.type==="speed"){ player.speed*=2; setTimeout(()=>player.speed/=2,5000); } 
+    if(p.type==="splatter"){ enemies=enemies.filter(e=>Math.hypot(e.x-player.x,e.y-player.y)>250); } 
+    if(p.type==="absorb"){ player.absorb=true; player.fireRate=2; setTimeout(()=>{player.absorb=false; player.fireRate=1;},5000); } 
+    powerUps.splice(pi,1); 
+  } });
+
+  if(enemies.length===0 && !dead){ level++; coins+=5; spawnWave(); spawnPowerUps(); levelUpDiv.style.display="block"; setTimeout(()=>levelUpDiv.style.display="none",1500); if(level>highScore) highScore=level; }
+}
+
+function draw(){
+  if(!gameRunning) return;
+  ctx.fillStyle="#222"; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  let boss=enemies.find(e=>e.type==="boss");
+  if(boss){ ctx.fillStyle="red"; ctx.fillRect(50,20,(boss.hp/boss.maxHp)*(canvas.width-100),20); ctx.strokeStyle="white"; ctx.strokeRect(50,20,canvas.width-100,20); }
+
+  ctx.fillStyle="blue"; ctx.beginPath(); ctx.arc(player.x,player.y,15,0,Math.PI*2); ctx.fill();
+  let angle=Math.atan2(mouse.y-player.y, mouse.x-player.x);
+  ctx.strokeStyle="gray"; ctx.lineWidth=12;
+  ctx.beginPath(); ctx.moveTo(player.x,player.y);
+  ctx.lineTo(player.x+Math.cos(angle)*30, player.y+Math.sin(angle)*30);
+  ctx.stroke();
+
+  bullets.forEach(b=>{
+    ctx.beginPath();
+    ctx.arc(b.x,b.y,5,0,Math.PI*2);
+    if(b.enemy){
+      ctx.fillStyle=b.fromBoss?"green":"red";
+    } else { ctx.fillStyle="yellow"; }
+    ctx.fill();
+  });
+
+  enemies.forEach(en=>{ 
+    if(en.type==="boss"){ 
+      ctx.fillStyle="orange"; ctx.beginPath(); ctx.arc(en.x,en.y,en.radius,0,Math.PI*2); ctx.fill(); 
+      ctx.fillStyle="red"; ctx.beginPath(); ctx.arc(en.x,en.y-en.radius,en.headRadius,0,Math.PI*2); ctx.fill(); 
+    } else{ 
+      ctx.fillStyle=en.type==="shooter"?"pink":"red"; 
+      ctx.beginPath(); ctx.arc(en.x,en.y,15,0,Math.PI*2); ctx.fill(); 
+    } 
+  });
+
+  powerUps.forEach(p=>{ ctx.fillStyle=p.type==="speed"?"green":p.type==="splatter"?"purple":"orange"; ctx.beginPath(); ctx.arc(p.x,p.y,15,0,Math.PI*2); ctx.fill(); });
+
+  ctx.fillStyle="white"; ctx.font="20px Arial";
+  ctx.fillText(`Level: ${level}  High Score: ${highScore}  Coins: ${coins}`,20,60);
+}
+
+function gameLoop(){ update(); draw(); requestAnimationFrame(gameLoop); }
+gameLoop();
+</script>
+</body>
+</html>
